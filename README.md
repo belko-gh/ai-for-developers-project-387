@@ -172,7 +172,7 @@ docker run --rm -p 127.0.0.1:3000:3000 call-calendar
 ### Агент OpenCode в GitHub
 
 Workflow [`opencode.yml`](.github/workflows/opencode.yml) запускает агента с
-моделью `opencode/deepseek-v4.1-flash-free`. Агент читает обсуждение, отвечает
+моделью `opencode/mimo-v2.6-flash-free`. Агент читает обсуждение, отвечает
 на вопросы по проекту и по запросу вносит изменения: открывает PR из issue
 или обновляет ветку существующего PR.
 
