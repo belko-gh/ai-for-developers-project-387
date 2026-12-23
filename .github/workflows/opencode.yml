@@ -1,4 +1,8 @@
 name: opencode
+run-name: >-
+  ${{ (github.event.pull_request || github.event.issue.pull_request) &&
+      format('OpenCode PR #{0}', github.event.pull_request.number || github.event.issue.number) ||
+      format('OpenCode issue #{0}', github.event.issue.number) }}
 
 on:
   # Проверяем автора команды и исходный репозиторий PR до checkout.
@@ -13,16 +17,18 @@ jobs:
   opencode:
     if: >-
       github.repository_owner == 'belko-gh' &&
+      github.triggering_actor == 'belko-gh' &&
       github.event.comment.user.login == 'belko-gh' &&
       github.event.comment.user.type == 'User' &&
       (contains(github.event.comment.body, '/oc') ||
        contains(github.event.comment.body, '/opencode'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     concurrency:
       group: opencode-${{ github.event.issue.number || github.event.pull_request.number }}
       cancel-in-progress: false
     permissions:
+      actions: read
       contents: read
       issues: write
       pull-requests: write
@@ -36,6 +42,7 @@ jobs:
     steps:
       - name: Validate command and pull request source
         id: request
+        timeout-minutes: 1
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COMMENT_BODY: ${{ github.event.comment.body }}
@@ -43,37 +50,78 @@ jobs:
           if [[ ! "$COMMENT_BODY" =~ (^|[[:space:]])/(oc|opencode)($|[[:space:]]) ]]; then
             exit 0
           fi
+          echo 'requested=true' >> "$GITHUB_OUTPUT"
 
           if [[ "$IS_PR" == true ]]; then
             # В issue_comment нет данных о head PR, поэтому проверяем его через API.
-            head_ref=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" |
+            head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" |
               jq -r --arg repo_id "$GITHUB_REPOSITORY_ID" \
-                'select((.head.repo.id | tostring) == $repo_id) | .head.ref // empty')
-            if [[ -z "$head_ref" ]]; then
+                'select((.head.repo.id | tostring) == $repo_id) | .head | [.ref, .sha] | @tsv')
+            if [[ -z "$head" ]]; then
               echo "Skipping pull request from another repository."
               exit 0
             fi
+            IFS=$'\t' read -r head_ref head_sha <<< "$head"
             printf 'ref=refs/heads/%s\n' "$head_ref" >> "$GITHUB_OUTPUT"
+            printf 'sha=%s\n' "$head_sha" >> "$GITHUB_OUTPUT"
           fi
 
           echo 'allowed=true' >> "$GITHUB_OUTPUT"
 
-      - name: Set up Node.js
+      - name: Check PR attempt limit
+        id: budget
         if: steps.request.outputs.allowed == 'true'
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ "$IS_PR" == true ]]; then
+            api="repos/$GITHUB_REPOSITORY/actions"
+            # У issue_comment поле pull_requests может быть пустым. Номер PR берём из run-name.
+            runs=$(gh api --paginate "$api/workflows/opencode.yml/runs?per_page=100" |
+              jq -sr --arg title "OpenCode PR #$NUMBER" \
+                --argjson current "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" '
+                ([.[].workflow_runs[] | select(.display_title == $title and .id != $current)]
+                  + [{id: $current, run_attempt: ($attempt - 1)}])
+                | group_by(.id)[] | max_by(.run_attempt) | [.id, .run_attempt] | @tsv')
+            used=0
+            while IFS=$'\t' read -r run_id last_attempt; do
+              for ((attempt = 1; attempt <= last_attempt; attempt++)); do
+                # Считаем начатый шаг агента даже при отмене или тайм-ауте.
+                started=$(gh api --paginate "$api/runs/$run_id/attempts/$attempt/jobs?per_page=100" |
+                  jq -s 'any(.[].jobs[].steps[]?;
+                    .name == "Run OpenCode" and .started_at != null and .conclusion != "skipped")')
+                if [[ "$started" == true ]]; then
+                  used=$((used + 1))
+                fi
+                if ((used >= 2)); then
+                  echo 'reason=limit_exhausted' >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+              done
+            done <<< "$runs"
+          fi
+          echo 'allowed=true' >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node.js
+        if: steps.budget.outputs.allowed == 'true'
+        timeout-minutes: 2
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.x
           package-manager-cache: false
 
       - name: Install OpenCode and skills
-        if: steps.request.outputs.allowed == 'true'
+        if: steps.budget.outputs.allowed == 'true'
+        timeout-minutes: 2
         run: |
-          npm install --global @opencode/cli@2.5.1
+          npm install --global @opencode/cli@2.6.7 # jactionlint ignore=adhoc-packages
           npx --yes skills@1.12.2 add mattpocock/skills@9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280 \
             --global --agent opencode --skill '*' --yes --copy
 
       - name: Checkout repository
-        if: steps.request.outputs.allowed == 'true'
+        if: steps.budget.outputs.allowed == 'true'
+        timeout-minutes: 2
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.request.outputs.ref || github.ref }}
@@ -82,7 +130,9 @@ jobs:
           token: ${{ secrets.AGENT_GITHUB_TOKEN }}
 
       - name: Run OpenCode
-        if: steps.request.outputs.allowed == 'true'
+        id: agent
+        if: steps.budget.outputs.allowed == 'true'
+        timeout-minutes: 8
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -100,7 +150,9 @@ jobs:
           git config user.name "opencode-agent"
           git config user.email "opencode-agent@users.noreply.github.com"
 
-          opencode run --standalone --auto --archived --model opencode/deepseek-v4.1-flash-free "
+          status=0
+          timeout --kill-after=10s 7m opencode run --standalone --auto --archived \
+            --model opencode/deepseek-v4.1-flash-free --format json "
             You are the coding agent for $GITHUB_REPOSITORY. Read AGENTS.md first.
             The final comment below is the owner's task for issue or PR #$NUMBER.
             This is a pull request: $IS_PR. If true, its branch is already checked out.
@@ -120,4 +172,41 @@ jobs:
 
             Owner's comment:
             $COMMENT_BODY
-          " < /dev/null
+          " < /dev/null > "$RUNNER_TEMP/opencode-agent.jsonl" || status=$?
+
+          case "$status" in
+            124|137) reason=timeout ;;
+            125|126|127) reason=infra ;;
+            *) reason=agent_failed ;;
+          esac
+          if ((status != 0)) || ! jq -es '
+            all(.[]; .type != "error") and
+            (last(.[] | select(.type == "step_finish")).part.reason == "stop")
+          ' "$RUNNER_TEMP/opencode-agent.jsonl" > /dev/null; then
+            printf 'reason=%s\n' "$reason" >> "$GITHUB_OUTPUT"
+            echo "::error::OpenCode: $reason (exit code $status)"
+            jq -c 'select(.type == "error") | {error: .error.name, message: .error.data.message}' \
+              "$RUNNER_TEMP/opencode-agent.jsonl" || true
+            exit 1
+          fi
+
+      - name: Publish human handoff
+        if: >-
+          !cancelled() && env.IS_PR == 'true' && steps.request.outputs.requested == 'true' &&
+          (failure() || steps.budget.outputs.reason == 'limit_exhausted')
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REASON: ${{ steps.budget.outputs.reason || steps.agent.outputs.reason || 'infra' }}
+          KNOWN_SHA: ${{ steps.request.outputs.sha || github.event.pull_request.head.sha }}
+        run: |
+          latest_sha=$(timeout 15s gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq .head.sha) || latest_sha=
+          logs="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          {
+            printf '### Статус: нужен человек\n\n'
+            printf -- '- Причина: `%s`\n' "$REASON"
+            printf -- '- Последний известный SHA PR: `%s`\n' "${latest_sha:-${KNOWN_SHA:-недоступен}}"
+            printf -- '- [Логи запуска](%s)\n' "$logs"
+          } > "$RUNNER_TEMP/opencode-handoff.md"
+          cat "$RUNNER_TEMP/opencode-handoff.md" >> "$GITHUB_STEP_SUMMARY"
+          gh pr comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/opencode-handoff.md"

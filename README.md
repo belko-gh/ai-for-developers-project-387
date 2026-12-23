@@ -138,7 +138,16 @@ mise run check
 
 Для отдельных прогонов используйте `mise run test` (HTTP-тесты) и
 `mise run test:e2e` (браузерные тесты). `pre-commit` проверяет подготовленные
-файлы, `pre-push` и GitHub Actions запускают полную проверку.
+файлы, `pre-push` и workflow [`check`](.github/workflows/check.yml) запускают
+полную проверку.
+
+В PR независимо от OpenCode запускается
+[`browser-check`](.github/workflows/browser-check.yml). Он делает checkout
+точного head SHA из события PR и запускает существующие тесты Playwright.
+В артефакте `browser-check-<sha>-attempt-<n>` доступны `result.json`
+с ожидаемым и фактическим SHA и итогом проверки, JSON-отчёт Playwright
+и trace-файлы, если Playwright успел их записать. Trace можно открыть
+командой `mise exec -- playwright show-trace <путь-к-trace.zip>`.
 
 ### Сборка и запуск
 
@@ -176,15 +185,42 @@ GitHub запускает workflow по двум событиям с типом 
 
 Вызвать агента может только владелец репозитория `belko-gh`. Комментарии
 ботов игнорируются, а PR из форков отсекаются до checkout. Агенту отводится
-12 минут; запуски по одному issue или PR не выполняются одновременно.
+7 минут; запуски по одному issue или PR не выполняются одновременно.
+
+На каждый PR доступно два интерактивных запуска OpenCode за всё время PR,
+включая новые коммиты и повторные запуски Actions (`run_attempt`). История
+Actions учитывает попытки, в которых начался шаг агента, в том числе
+отменённые и завершившиеся по тайм-ауту. После исчерпания лимита модель
+не вызывается. Отдельное авторевью и команды в issue в этот лимит не входят.
 
 В **Settings → Secrets and variables → Actions** задаются `OPENCODE_API_KEY`
 для доступа к модели и `AGENT_GITHUB_TOKEN` для push и создания PR.
-Автоматический `GITHUB_TOKEN` используется для комментариев и работы с issue.
+Автоматический `GITHUB_TOKEN` используется для комментариев, работы с issue
+и чтения истории Actions.
 
 Ответ агента появляется в общем обсуждении того же issue или PR, даже если
-команда была оставлена у строки кода. Статус и логи каждого запуска доступны
-в [Actions → opencode](https://github.com/belko-gh/ai-for-developers-project-387/actions/workflows/opencode.yml).
+команда была оставлена у строки кода. Для PR workflow публикует статус
+«нужен человек», причину (`limit_exhausted`, `timeout`, `infra` или
+`agent_failed`), последний доступный SHA и ссылку на логи конкретной попытки.
+Запуски доступны в [Actions → opencode](https://github.com/belko-gh/ai-for-developers-project-387/actions/workflows/opencode.yml).
+
+### Авторевью PR
+
+При открытии PR и при новых коммитах
+[`opencode-review`](.github/workflows/opencode-review.yml) сверяет diff со
+спецификацией бронирования, связанными тикетами, согласованными решениями и
+проверками CI по [критериям ревью](REVIEW.md). В
+[шаблоне PR](.github/pull_request_template.md) укажите ссылки на эти материалы,
+результаты проверок, риск и способ отката. Для коммитов реализации действует
+правило [Conventional Commits и `Refs:`](AGENTS.md).
+
+Авторевью работает для веток этого репозитория, если автор и инициатор
+события доверенные. По умолчанию это `belko-gh`; список задаётся переменной
+Actions `AGENT_USERS` как JSON-массив логинов. Workflow использует
+`OPENCODE_API_KEY` для модели `opencode/deepseek-v4.1-flash`. Ревьюер получает
+собранные материалы без доступа к shell и токену GitHub; отдельный шаг
+публикует комментарий с `GITHUB_TOKEN`. При обновлении PR устаревший запуск
+отменяется.
 
 ### Автотриаж новых issue
 

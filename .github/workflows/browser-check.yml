@@ -1,0 +1,77 @@
+name: browser-check
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  playwright:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: browser-check-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    defaults:
+      run:
+        shell: bash
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+
+    steps:
+      - name: Checkout exact PR head
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Record checked-out SHA
+        id: revision
+        run: |
+          actual_sha=$(git rev-parse HEAD)
+          printf 'sha=%s\n' "$actual_sha" >> "$GITHUB_OUTPUT"
+          test "$actual_sha" = "$EXPECTED_SHA"
+          mkdir -p "$RUNNER_TEMP/browser-result"
+
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: "2026.12.13"
+          cache: false
+
+      - name: Install npm dependencies and Chromium
+        timeout-minutes: 4
+        run: mise run setup:browser
+
+      - name: Run existing Playwright tests
+        id: tests
+        timeout-minutes: 8
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/browser-result/playwright.json
+        run: |
+          mise exec -- npm run test:e2e -- --trace on --reporter=line,json \
+            --output "$RUNNER_TEMP/browser-result/traces"
+
+      - name: Record browser check result
+        if: always()
+        env:
+          ACTUAL_SHA: ${{ steps.revision.outputs.sha }}
+          CHECKOUT: ${{ steps.checkout.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+          RESULT: ${{ job.status }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/browser-result"
+          jq -n --arg expected "$EXPECTED_SHA" --arg actual "$ACTUAL_SHA" \
+            --arg checkout "$CHECKOUT" --arg tests "$TESTS" --arg result "$RESULT" '
+              {expected_sha: $expected, actual_sha: ($actual | select(length > 0) // null),
+               checkout: $checkout, playwright: $tests, result: $result}
+            ' > "$RUNNER_TEMP/browser-result/result.json"
+
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-check-${{ github.event.pull_request.head.sha }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/browser-result/
+          if-no-files-found: error
+          retention-days: 7
