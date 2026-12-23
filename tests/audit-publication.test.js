@@ -29,7 +29,12 @@ case "$1 $2" in
     ;;
   'issue create')
     [[ "$7" == --body-file ]]
-    cat "$8" >> published.md
+    node --input-type=module - "$8" >> published.jsonl <<'JS'
+import { readFileSync } from 'node:fs'
+const body = readFileSync(process.argv[2], 'utf8')
+if ([...body].length > 65_536) throw new Error('Issue body exceeds 65,536 characters')
+console.log(JSON.stringify(body))
+JS
     ;;
   *) exit 1 ;;
 esac
@@ -48,31 +53,33 @@ esac
         AUDIT_MODE: 'demo',
       },
     })
-    const body = join(directory, 'published.md')
-    return existsSync(body) ? readFileSync(body, 'utf8') : undefined
+    const bodies = join(directory, 'published.jsonl')
+    return existsSync(bodies)
+      ? readFileSync(bodies, 'utf8').trimEnd().split('\n').map(line => JSON.parse(line))
+      : []
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
 }
 
 test('a matching marker in a user issue does not prevent publication', () => {
-  const body = publish([{ state: 'open', user: { id: 12345 }, body: marker }])
+  const [body] = publish([{ state: 'open', user: { id: 12345 }, body: marker }])
 
   expect(body?.split('\n')[0]).toBe(marker)
 })
 
 test('a matching marker in a closed issue from github-actions prevents duplicates', () => {
-  const body = publish([{
+  const bodies = publish([{
     state: 'closed',
     user: { id: 41898282 },
     body: `${marker}\r\n\r\nPrevious publication`,
   }])
 
-  expect(body).toBeUndefined()
+  expect(bodies).toEqual([])
 })
 
 test('publishes model Markdown, HTML and URLs only as literal text', () => {
-  const body = publish([], [{
+  const [body] = publish([], [{
     ...finding,
     problem: '# Заголовок\r\n\n[Ссылка](https://example.invalid/advice)',
     action: '```\r<img src="https://example.invalid/image">\rhttps://example.invalid @example',
@@ -100,6 +107,31 @@ test('publishes model Markdown, HTML and URLs only as literal text', () => {
     `[Прогон аудита](https://github.com/${repository}/actions/runs/123/attempts/1)`,
     '',
   ].join('\n'))
+})
+
+test('bounds the full issue body and still publishes the next finding', () => {
+  const longFinding = {
+    ...finding,
+    // The raw text fits, but the Markdown indentation makes the issue too large.
+    problem: 'Длинное описание\r\nстрока\n' + 'я'.repeat(65_000) + '\nстрока'.repeat(60),
+  }
+  const nextFinding = {
+    ...finding,
+    id: 'demo:sample-002',
+    problem: 'Вторая учебная находка.',
+  }
+  const bodies = publish([], [longFinding, nextFinding])
+
+  expect(bodies).toHaveLength(2)
+  expect([...bodies[0]].length).toBeLessThanOrEqual(65_536)
+  expect(bodies[0].split('\n')[0]).toBe(marker)
+  expect(bodies[0]).toContain('\n    Длинное описание\n    строка\n')
+  expect(bodies[0]).toContain('\n    …\n')
+  expect(bodies[0]).toContain(`\n    ${longFinding.action}\n`)
+  expect(bodies[0]).toContain(`[Прогон аудита](https://github.com/${repository}/actions/runs/123/attempts/1)`)
+  expect(bodies[1].split('\n')[0]).toBe(`<!-- opencode-audit:${nextFinding.id} -->`)
+  expect(bodies[1]).toContain(`\n    ${nextFinding.problem}\n`)
+  expect(bodies[1]).not.toContain('…')
 })
 
 test.each([
