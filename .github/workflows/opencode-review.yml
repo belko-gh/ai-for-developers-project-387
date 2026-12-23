@@ -122,7 +122,7 @@ jobs:
           events="$RUNNER_TEMP/opencode-review.jsonl"
           status=0
           timeout --verbose --kill-after=10s 7m opencode run --standalone --archived \
-            --model opencode/deepseek-v4.1-flash-free --agent plan --format json \
+            --model opencode/mimo-v2.6-flash-free --agent plan --format json \
             --file "$RUNNER_TEMP/review-context.txt" -- "
             Review PR #$PR_NUMBER in $GITHUB_REPOSITORY at $HEAD_SHA. Read the
             attached AGENTS.md and REVIEW.md criteria, the booking specification,
