@@ -235,40 +235,4 @@ jobs:
         working-directory: ${{ runner.temp }}/opencode-audit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # Список issues обходится без поискового индекса, который может отставать.
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" |
-            jq -e '[.[][] | select(has("pull_request") | not) | (.body // "" | split("\n")[0] | rtrimstr("\r"))]' \
-            > existing-markers.json
-          jq -c '.findings[]' analysis.json > issue-findings.jsonl
-
-          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
-          prefix=
-          if [[ "$AUDIT_MODE" == demo ]]; then
-            prefix='[УЧЕБНОЕ] '
-          fi
-
-          while IFS= read -r finding; do
-            id=$(jq -r '.id' <<< "$finding")
-            package=$(jq -r '.package' <<< "$finding")
-            marker="<!-- opencode-audit:$id -->"
-            if jq -e --arg marker "$marker" 'index($marker) != null' existing-markers.json > /dev/null; then
-              printf 'Issue already exists for %s.\n' "$id"
-              continue
-            fi
-
-            {
-              printf '%s\n\n' "$marker"
-              if [[ "$AUDIT_MODE" == demo ]]; then
-                printf '**Учебная находка.** Отчёт синтетический; исправлять зависимость в проекте не требуется.\n\n'
-              fi
-              printf '**Приложение:** Календарь звонков\n\n'
-              printf '**Проблема**\n\n'
-              jq -r '.problem' <<< "$finding"
-              printf '\n**Предлагаемое действие**\n\n'
-              jq -r '.action' <<< "$finding"
-              printf '\n[Прогон аудита](%s)\n' "$run_url"
-            } > issue-body.md
-            gh issue create --repo "$GITHUB_REPOSITORY" \
-              --title "${prefix}npm audit: $package (${id##*:})" --body-file issue-body.md
-          done < issue-findings.jsonl
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/publish-audit-issues.sh"
