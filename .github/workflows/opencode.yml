@@ -152,7 +152,7 @@ jobs:
 
           status=0
           timeout --kill-after=10s 7m opencode run --standalone --auto --archived \
-            --model opencode/deepseek-v4.1-flash-free --format json "
+            --model opencode/mimo-v2.6-flash-free --format json "
             You are the coding agent for $GITHUB_REPOSITORY. Read AGENTS.md first.
             The final comment below is the owner's task for issue or PR #$NUMBER.
             This is a pull request: $IS_PR. If true, its branch is already checked out.

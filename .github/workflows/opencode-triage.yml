@@ -81,7 +81,7 @@ jobs:
               {"action":"external_directory","resource":"~/.agents/skills/*","effect":"allow"}
             ],"mcp":{"servers":{"render":{"type":"remote","url":"https://mcp.render.com/mcp","disabled":true}}}}
         run: |
-          opencode run --standalone --archived --model opencode/deepseek-v4.1-flash-free \
+          opencode run --standalone --archived --model opencode/mimo-v2.6-flash-free \
             --format json --file "$RUNNER_TEMP/triage-issue.json" -- "
             Triage issue #$ISSUE_NUMBER in $GITHUB_REPOSITORY.
             Read AGENTS.md and docs/agents/ before checking what the application already does.
