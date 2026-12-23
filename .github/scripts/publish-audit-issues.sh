@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+scripts=$(dirname -- "${BASH_SOURCE[0]}")
+
 # API возвращает открытые и закрытые issues без задержек поискового индекса.
 # Учитываем только issues от github-actions[bot] (ID 41898282).
 gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" |
@@ -29,9 +31,8 @@ while IFS= read -r finding; do
       printf '**Учебная находка.** Отчёт синтетический; исправлять зависимость в проекте не требуется.\n\n'
     fi
     printf '**Приложение:** Календарь звонков\n\n'
-    # Четыре пробела на каждой строке создают блок кода без Markdown и автоссылок.
-    jq -r '
-      def literal_lines: gsub("\r\n?"; "\n") | split("\n")[] | "    " + .;
+    jq -L "$scripts" -r '
+      include "audit-markdown";
       "**Проблема**\n", (.problem | literal_lines),
       "\n**Предлагаемое действие**\n", (.action | literal_lines)
     ' <<< "$finding"

@@ -5,7 +5,7 @@ import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from 'vitest'
 
-const script = fileURLToPath(new URL('../.github/scripts/publish-audit-issues.sh', import.meta.url))
+const scripts = fileURLToPath(new URL('../.github/scripts/', import.meta.url))
 const repository = 'example/calendar'
 const finding = {
   id: 'demo:sample-001',
@@ -35,7 +35,7 @@ case "$1 $2" in
 esac
 `, { mode: 0o700 })
 
-    execFileSync('bash', [script], {
+    execFileSync('bash', [join(scripts, 'publish-audit-issues.sh')], {
       cwd: directory,
       env: {
         ...process.env,
@@ -98,6 +98,31 @@ test('publishes model Markdown, HTML and URLs only as literal text', () => {
     '    https://example.invalid @example',
     '',
     `[Прогон аудита](https://github.com/${repository}/actions/runs/123/attempts/1)`,
+    '',
+  ].join('\n'))
+})
+
+test.each([
+  ['real', '### Аудит npm'],
+  ['demo', '### Учебный аудит npm'],
+])('publishes the %s summary as literal text even without findings', (mode, heading) => {
+  const analysis = {
+    summary: '[Ссылка](https://example.invalid/advice)\r\n\n```\r<img src="https://example.invalid/image">\rhttps://example.invalid @example',
+    findings: [],
+  }
+  const summary = execFileSync('jq', ['-L', scripts, '--arg', 'mode', mode, '-rf', join(scripts, 'audit-summary.jq')], {
+    encoding: 'utf8',
+    input: JSON.stringify(analysis),
+  })
+
+  expect(summary).toBe([
+    heading,
+    '',
+    '    [Ссылка](https://example.invalid/advice)',
+    '    ',
+    '    ```',
+    '    <img src="https://example.invalid/image">',
+    '    https://example.invalid @example',
     '',
   ].join('\n'))
 })

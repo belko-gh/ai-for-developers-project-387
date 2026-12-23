@@ -208,14 +208,9 @@ jobs:
               else {summary, findings: [.findings[] | {id, problem, action, package: $known[.id].package}]} end
           ' agent-output.txt > analysis.json
 
-          {
-            if [[ "$AUDIT_MODE" == demo ]]; then
-              printf '### Учебный аудит npm\n\n'
-            else
-              printf '### Аудит npm\n\n'
-            fi
-            jq -r '.summary' analysis.json
-          } >> "$GITHUB_STEP_SUMMARY"
+          scripts="$GITHUB_WORKSPACE/.github/scripts"
+          jq -L "$scripts" --arg mode "$AUDIT_MODE" -rf "$scripts/audit-summary.jq" \
+            analysis.json >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload OpenCode output
         if: ${{ !cancelled() && (steps.analyze.outcome == 'success' || steps.analyze.outcome == 'failure') }}
