@@ -84,6 +84,29 @@ test('заметка длиннее 500 символов не отправляе
   expect(requests).toBe(0)
 })
 
+test('форма отклоняет заметку из 501 эмодзи и отправляет заметку из 500 эмодзи целиком', async ({ page }) => {
+  const requests: unknown[] = []
+  await mockBookingRoutes(page, (body) => {
+    requests.push(body)
+  })
+  await openConfirmation(page)
+
+  const note = page.getByLabel(noteLabel)
+  const confirm = page.getByRole('button', { name: 'Подтвердить бронирование' })
+  await note.fill('🙂'.repeat(501))
+  await confirm.click()
+
+  await expect(page.getByText('Введите заметку длиной до 500 символов.')).toBeVisible()
+  expect(requests).toHaveLength(0)
+
+  const validNote = '🙂'.repeat(500)
+  await note.fill(validNote)
+  await confirm.click()
+
+  await expect(page.getByRole('heading', { name: 'Встреча забронирована' })).toBeVisible()
+  expect(requests).toEqual([expect.objectContaining({ note: validNote })])
+})
+
 for (const failure of ['потери ответа', 'ошибки 500']) {
   test(`во время отправки и повтора после ${failure} поле заметки недоступно, а заметка отправляется без изменений`, async ({ page }) => {
     await page.route(catalogUrl, (route) => route.fulfill({ json: [meetingType] }))
