@@ -121,19 +121,28 @@ for (const failure of ['потери ответа', 'ошибки 500']) {
       await allowRetryResponse.promise
       await route.fulfill({ status: 201, json: confirmedBooking })
     })
-    await page.route(meetingsUrl, (route) => failure === 'потери ответа'
-      ? route.abort('connectionreset')
-      : route.fulfill({ status: 500, json: { code: 'INTERNAL_ERROR', message: 'Сообщение API' } }), { times: 1 })
+    const allowFirstResponse = Promise.withResolvers<void>()
+    await page.route(meetingsUrl, async (route) => {
+      await allowFirstResponse.promise
+      return failure === 'потери ответа'
+        ? route.abort('connectionreset')
+        : route.fulfill({ status: 500, json: { code: 'INTERNAL_ERROR', message: 'Сообщение API' } })
+    }, { times: 1 })
 
     await openConfirmation(page)
     const note = page.getByLabel(noteLabel)
     await note.fill('  Первый вопрос\nВторой  ')
     const firstRequest = page.waitForRequest(meetingsUrl)
-    await page.getByRole('button', { name: 'Подтвердить бронирование' }).click()
-    const firstBody = (await firstRequest).postDataJSON()
-    expect(firstBody).toMatchObject({ note: '  Первый вопрос\nВторой  ' })
+    let firstBody: unknown
+    try {
+      await page.getByRole('button', { name: 'Подтвердить бронирование' }).click()
+      firstBody = (await firstRequest).postDataJSON()
+      expect(firstBody).toMatchObject({ note: '  Первый вопрос\nВторой  ' })
+      await expect(note).toBeDisabled()
+    } finally {
+      allowFirstResponse.resolve()
+    }
 
-    await expect(note).toBeDisabled()
     await expect(page.getByRole('alert')).toHaveText(unknownResultMessage)
     await expect(note).toBeDisabled()
     await expect(note).toHaveValue('  Первый вопрос\nВторой  ')
