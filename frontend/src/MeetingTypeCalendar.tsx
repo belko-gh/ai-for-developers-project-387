@@ -1,4 +1,4 @@
-import { Alert, Button, Fieldset, Radio, ScrollArea, SimpleGrid, Stack, Text, Title } from '@mantine/core'
+import { Alert, Button, Fieldset, Radio, ScrollArea, SimpleGrid, Stack, Text, Textarea, Title } from '@mantine/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   createMeeting,
@@ -37,6 +37,8 @@ export default function MeetingTypeCalendar({ meetingType, onReturnToCatalog }: 
 }) {
   const [booking, setBooking] = useState<Booking>()
   const [selectionError, setSelectionError] = useState<string>()
+  const [note, setNote] = useState('')
+  const [noteError, setNoteError] = useState<string>()
   const bookingRequest = useRef<AbortController | null>(null)
   const onMeetingTypeUnavailable = useCallback(() => {
     onReturnToCatalog('meeting-type-unavailable')
@@ -51,14 +53,24 @@ export default function MeetingTypeCalendar({ meetingType, onReturnToCatalog }: 
 
   async function confirmBooking() {
     if (bookingRequest.current || !booking || (booking.status !== 'ready' && booking.status !== 'unknown')) return
+    if (booking.status === 'ready' && [...note].length > 500) {
+      setNoteError('Введите заметку длиной до 500 символов.')
+      return
+    }
 
     const controller = new AbortController()
     const { signal } = controller
     bookingRequest.current = controller
+    setNoteError(undefined)
     setBooking({ ...booking, status: booking.status === 'ready' ? 'pending' : 'retrying' })
     try {
       const { data, error, response } = await createMeeting({
-        body: { meetingTypeId: meetingType.id, startAt: booking.slot.startAt, attemptId: booking.attemptId },
+        body: {
+          meetingTypeId: meetingType.id,
+          startAt: booking.slot.startAt,
+          attemptId: booking.attemptId,
+          ...(note ? { note } : {}),
+        },
         signal,
       })
       if (signal.aborted) return
@@ -74,6 +86,8 @@ export default function MeetingTypeCalendar({ meetingType, onReturnToCatalog }: 
       if (message) {
         setSelectionError(message)
         setSelection(({ date }) => ({ date }))
+        setNote('')
+        setNoteError(undefined)
         setBooking(undefined)
         refresh()
         return
@@ -102,11 +116,25 @@ export default function MeetingTypeCalendar({ meetingType, onReturnToCatalog }: 
         {!confirmed && (
           <>
             {retry && <Alert color="red" role="alert">Не удалось проверить, создана ли встреча</Alert>}
+            <Textarea
+              name="note"
+              label="Заметка к встрече"
+              description="Необязательно, до 500 символов"
+              disabled={booking.status !== 'ready'}
+              value={note}
+              error={noteError}
+              onChange={(event) => {
+                setNote(event.currentTarget.value)
+                setNoteError(undefined)
+              }}
+            />
             <Button loading={pending} onClick={confirmBooking}>
               {retry ? 'Повторить подтверждение' : 'Подтвердить бронирование'}
             </Button>
             {!retry && (
               <Button variant="default" disabled={pending} onClick={() => {
+                setNote('')
+                setNoteError(undefined)
                 setBooking(undefined)
                 refresh()
               }}>

@@ -20,11 +20,14 @@ export default function UpcomingMeetings() {
       {list.status === 'loaded' && (
         list.data.length === 0 ? <Text role="status">Предстоящих встреч нет</Text> : (
           <List spacing="xs">
-            {list.data.map(({ meetingTypeName, startAt, endAt }) => (
+            {list.data.map(({ meetingTypeName, startAt, endAt, note }) => (
               <List.Item key={startAt} style={{ overflowWrap: 'anywhere' }}>
                 <Text fw={600}>{meetingTypeName}</Text>
                 <Text>{formatMoscowDate(startAt)}</Text>
                 <Text>{formatMoscowInterval(startAt, endAt)}</Text>
+                {note && (
+                  <Text style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{note}</Text>
+                )}
               </List.Item>
             ))}
           </List>

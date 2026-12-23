@@ -161,6 +161,9 @@ model CreateMeetingRequest {
   meetingTypeId: MeetingTypeId;
   startAt: BookingInstant;
   attemptId: AttemptId;
+  @doc("Необязательная заметка к встрече. Пробельные символы по краям удаляются; пустая заметка считается отсутствующей.")
+  @maxLength(500)
+  note?: string;
 }
 
 model BookingConfirmation {
@@ -186,6 +189,8 @@ model UpcomingMeeting {
   meetingTypeName: string;
   startAt: UtcInstant;
   endAt: UtcInstant;
+  @maxLength(500)
+  note?: string;
 }
 
 @get

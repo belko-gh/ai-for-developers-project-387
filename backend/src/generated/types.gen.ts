@@ -59,6 +59,10 @@ export type CreateMeetingRequest = {
     meetingTypeId: MeetingTypeId;
     startAt: BookingInstant;
     attemptId: AttemptId;
+    /**
+     * Необязательная заметка к встрече. Пробельные символы по краям удаляются; пустая заметка считается отсутствующей.
+     */
+    note?: string;
 };
 
 export type CreateMeetingTypeRequest = {
@@ -111,6 +115,7 @@ export type UpcomingMeeting = {
     meetingTypeName: string;
     startAt: UtcInstant;
     endAt: UtcInstant;
+    note?: string;
 };
 
 export type UtcInstant = string;
