@@ -1,0 +1,20 @@
+amends "hk:/Config.pkl"
+
+hooks {
+  ["pre-commit"] {
+    steps {
+      ["oxlint"] {
+        glob = List("**/*.ts", "**/*.tsx", "**/*.js", "**/*.cjs")
+        exclude = List("backend/src/generated/**", "frontend/src/api/generated/**")
+        check = "npm run lint -- {{ files }}"
+      }
+    }
+  }
+  ["pre-push"] {
+    steps {
+      ["check"] {
+        check = "mise run check"
+      }
+    }
+  }
+}

@@ -1,0 +1,85 @@
+min_version = "2026.12.13"
+
+[settings]
+experimental = true
+
+[tools]
+node = "24.24.0"
+hk = "2.18.0"
+pitchfork = "2.39.0"
+
+[env]
+_.path = ["node_modules/.bin"]
+
+[tasks.setup]
+description = "Install npm dependencies from the lockfile"
+run = "npm ci"
+
+[tasks."setup:browser"]
+description = "Install locked npm dependencies, Chromium and its system libraries"
+depends = ["setup"]
+run = "playwright install --with-deps chromium --only-shell"
+
+[tasks.generate]
+description = "Generate OpenAPI, the frontend SDK and Fastify routes"
+run = ["npm run generate:openapi", "npm run generate:frontend", "npm run generate:backend"]
+
+[tasks."generate:check"]
+description = "Compare freshly generated API files with the repository copies"
+run = """
+set -eu
+output=$(mktemp -d)
+trap 'rm -r -- "$output"' EXIT
+npm run generate:openapi -- --output-dir "$output"
+export OPENAPI_INPUT="$output/openapi.yaml"
+export FRONTEND_SDK_OUTPUT="$output/frontend"
+export BACKEND_API_OUTPUT="$output/backend"
+npm run generate:frontend
+npm run generate:backend
+git --no-pager diff --no-index --exit-code -- api/openapi.yaml "$OPENAPI_INPUT"
+git --no-pager diff --no-index --exit-code -- frontend/src/api/generated "$FRONTEND_SDK_OUTPUT"
+git --no-pager diff --no-index --exit-code -- backend/src/generated "$BACKEND_API_OUTPUT"
+"""
+
+[tasks.dev]
+description = "Start both development servers with Pitchfork"
+daemons = ["backend", "frontend"]
+
+[tasks.build]
+description = "Build the backend and frontend"
+run = "npm run build"
+
+[tasks.start]
+description = "Serve the built application"
+run = "npm start"
+
+[tasks.test]
+description = "Run the HTTP smoke test"
+run = "npm test"
+
+[tasks."test:e2e"]
+description = "Build the application and run the Playwright browser tests"
+run = "npm run test:e2e"
+
+[tasks.lint]
+description = "Lint project files"
+run = "npm run lint"
+
+[tasks.typecheck]
+description = "Check TypeScript types"
+run = "npm run typecheck"
+
+[tasks.check]
+description = "Check generated files, lint, types, build, HTTP and browser tests"
+depends = ["generate:check", "lint", "typecheck", "test", "test:e2e"]
+
+[daemons.backend]
+run = "exec node --watch backend/src/server.ts"
+ready_cmd = { run = "curl -fsS http://127.0.0.1:3000/api/health", timeout = "30s" }
+proxy = false
+
+[daemons.frontend]
+run = "exec vite frontend"
+depends = ["backend"]
+ready_cmd = { run = "curl -fsS http://127.0.0.1:5173/api/health", timeout = "30s" }
+proxy = false

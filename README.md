@@ -1,29 +1,184 @@
 # Календарь звонков (продолжение)
 
-
 [![hexlet-check](https://github.com/belko-gh/ai-for-developers-project-387/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/belko-gh/ai-for-developers-project-387/actions)
 
 Интегрируйте работу агентов в GitHub проект
 
 Учебный проект Хекслета: https://ru.hexlet.io/programs/ai-for-developers
+
 Как это должно работать: https://files.hexlet.app/a/2ipc5m
+
+## О приложении
+
+«Календарь звонков» — упрощённый сервис бронирования встреч по мотивам
+[cal.com](https://cal.com), разработанный совместно с ИИ в учебном проекте
+№386. В этот репозиторий перенесена версия
+[`v0.1.0`](https://github.com/belko-gh/ai-for-developers-project-386/releases/tag/v0.1.0)
+в состоянии на коммит
+[`bc7ad13`](https://github.com/belko-gh/ai-for-developers-project-386/commit/bc7ad13).
+
+Публичное демо проекта №386 на Render:
+<https://ai-for-developers-project-386-jdhq.onrender.com>.
+
+### Пользовательский сценарий
+
+1. Владелец календаря создаёт тип встречи: задаёт название, продолжительность
+   и, при необходимости, описание.
+2. Гость открывает каталог и выбирает тип встречи.
+3. Гость выбирает дату и свободный слот в календаре на ближайшие 14 дней.
+4. Гость подтверждает бронирование без имени и контактов, и сервис сохраняет
+   встречу.
+5. Владелец видит запись в едином списке предстоящих встреч всех типов.
+
+В сервисе один заранее заданный владелец календаря. Рабочие часы —
+с понедельника по пятницу, с 09:00 до 18:00 по Москве. Окно бронирования
+начинается сегодня, старты слотов идут с шагом в 5 минут, а длительность
+слота равна длительности выбранного типа встречи. Встречи могут примыкать
+друг к другу, но не могут пересекаться, в том числе при конкурентных запросах
+и при бронировании встреч разных типов.
+
+### Ограничения
+
+- Нет авторизации, регистрации, личных кабинетов, интеграций с внешними
+  календарями и уведомлений.
+- Типы встреч, подтверждённые встречи и результаты успешных попыток
+  бронирования хранятся в памяти одного процесса Fastify и теряются при
+  перезапуске. 14-дневное окно ограничивает выбор даты; сохранённые встречи
+  автоматически не удаляются.
+
+## Задачи и решения
+
+Задачи продолжения ведутся в
+[GitHub Issues проекта №387](https://github.com/belko-gh/ai-for-developers-project-387/issues).
+
+Материалы исходного проекта №386:
+
+- [Спецификация бронирования #13](https://github.com/belko-gh/ai-for-developers-project-386/issues/13)
+  и [карта решений #1](https://github.com/belko-gh/ai-for-developers-project-386/issues/1).
+- Пользовательские сценарии: [страницы и роли #2](https://github.com/belko-gh/ai-for-developers-project-386/issues/2#issuecomment-7894364182),
+  [типы встреч и каталог #3](https://github.com/belko-gh/ai-for-developers-project-386/issues/3#issuecomment-7894442477),
+  [свободные слоты #4](https://github.com/belko-gh/ai-for-developers-project-386/issues/4#issuecomment-7943599455),
+  [хранение и пересечения #5](https://github.com/belko-gh/ai-for-developers-project-386/issues/5#issuecomment-7944265538),
+  [подтверждение #6](https://github.com/belko-gh/ai-for-developers-project-386/issues/6#issuecomment-7950838066),
+  [предстоящие встречи #7](https://github.com/belko-gh/ai-for-developers-project-386/issues/7#issuecomment-7951479681).
+- Контракт и поставка: [API #8](https://github.com/belko-gh/ai-for-developers-project-386/issues/8#issuecomment-7952509933),
+  [проверки #9](https://github.com/belko-gh/ai-for-developers-project-386/issues/9#issuecomment-7953755397),
+  [первая функция #10](https://github.com/belko-gh/ai-for-developers-project-386/issues/10#issuecomment-7953941664),
+  [настройка release-please #11](https://github.com/belko-gh/ai-for-developers-project-386/issues/11#issuecomment-7894259217),
+  [приёмка первого выпуска #12](https://github.com/belko-gh/ai-for-developers-project-386/issues/12#issuecomment-7954181788).
+- Перенесённые [архитектурные решения](docs/adr/) и [журнал изменений](CHANGELOG.md).
 
 ## Стек
 
-- Разное
+- Node.js 24 LTS, npm, TypeScript, Fastify.
+- React, Vite и Mantine.
+- TypeSpec → OpenAPI → Hey API: клиентский Fetch SDK и типы обработчиков.
+  Fastify регистрирует маршруты из OpenAPI через `fastify-openapi-glue`.
+- Vitest, Playwright, Oxlint, mise, hk, Pitchfork и GitHub Actions.
 
 ## Установка
 
-<!-- Опишите установку: клонирование, зависимости, переменные окружения -->
+Установите [mise](https://mise.jdx.dev/installing-mise.html) версии `2026.12.13`
+или новее. Для локального запуска переменные окружения не нужны.
 
 ```bash
 git clone https://github.com/belko-gh/ai-for-developers-project-387.git
 cd ai-for-developers-project-387
+mise trust
+mise install --locked
+mise run setup:browser
+mise exec -- hk install --mise
 ```
+
+`mise run setup:browser` устанавливает npm-зависимости из `package-lock.json`,
+совместимый с этой версией Playwright Chromium и его системные библиотеки.
+На Linux для установки системных пакетов нужны права `sudo`. Запускайте задачу
+от своего пользователя, чтобы Chromium установился в его кеш Playwright.
 
 ## Использование
 
 <!-- Добавьте примеры запуска и запись asciinema — именно это смотрит работодатель -->
+
+### Разработка
+
+```bash
+mise run dev
+mise daemons status
+curl -fsS http://127.0.0.1:5173/api/health
+```
+
+Pitchfork запускает Vite на `127.0.0.1:5173` и Fastify на `127.0.0.1:3000`.
+Откройте `http://127.0.0.1:5173`. Ссылка «Управление календарём» ведёт на
+`/owner`, где в открытом учебном режиме любой посетитель может создать тип
+встречи и посмотреть список предстоящих встреч. Ссылка «Записаться на звонок»
+ведёт в каталог типов встреч `/booking`.
+
+Запросы к `/api` Vite передаёт Fastify. Логи доступны через
+`mise daemons logs backend` и `mise daemons logs frontend`. Для остановки
+серверов разработки выполните `mise daemons stop`.
+
+Если приложение запущено на удалённой машине, выполните на своей машине
+`ssh -N -L 127.0.0.1:5173:127.0.0.1:5173 user@host` и откройте тот же URL.
+
+### Контракт и проверки
+
+После правки `api/main.tsp` выполните `mise run generate`. Генерация обновляет
+`api/openapi.yaml`, `frontend/src/api/generated/` и `backend/src/generated/`.
+Эти файлы хранятся в репозитории и обновляются только генератором.
+
+```bash
+mise run check
+```
+
+Команда проверяет актуальность сгенерированных файлов и запускает линтер,
+проверку типов, сборку, HTTP-тесты и браузерные тесты Playwright. Освободите
+порты `5173` и `3000`: браузерные тесты сами запускают Vite и собранный Fastify.
+При обновлении Playwright или ошибке `Executable doesn't exist` повторите
+`mise run setup:browser`. GitHub Actions использует ту же задачу установки.
+
+Для отдельных прогонов используйте `mise run test` (HTTP-тесты) и
+`mise run test:e2e` (браузерные тесты). `pre-commit` проверяет подготовленные
+файлы, `pre-push` и GitHub Actions запускают полную проверку.
+
+### Сборка и запуск
+
+```bash
+mise run build
+mise run start
+```
+
+Fastify отдаёт страницу и API на `http://127.0.0.1:3000`. Остановите
+серверы разработки перед запуском: Fastify использует тот же порт.
+
+Для запуска в Docker:
+
+```bash
+docker build -t call-calendar .
+docker run --rm -p 127.0.0.1:3000:3000 call-calendar
+```
+
+При удалённом запуске пробросьте порт `3000` через SSH по тому же принципу,
+что и порт `5173`.
+
+### Подключение Render MCP в OpenCode
+
+Сервер `render` уже настроен в корневом [`opencode.json`](opencode.json).
+OpenCode подставляет значение `RENDER_API_KEY` в заголовок `Authorization`
+при подключении к `https://mcp.render.com/mcp`.
+
+1. Создайте API-ключ в [настройках Render](https://dashboard.render.com/u/settings?add-api-key).
+2. Откройте Bash в корне репозитория и введите ключ при запросе. Ввод не
+   отображается, а ключ не нужно записывать в `opencode.json` или другие
+   файлы проекта.
+
+   ```bash
+   read -rs -p 'Render API key: ' RENDER_API_KEY
+   export RENDER_API_KEY
+   ```
+
+3. В том же терминале выполните `opencode mcp list` и убедитесь, что у
+   `render` статус `connected`. Затем запустите `opencode` из этого же
+   терминала.
 
 ---
 

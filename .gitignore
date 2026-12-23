@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+.cache/
+.mise/
+.pitchfork/
+mise.local.toml
+mise.local.lock
+.env
+.env.*
+!.env.example
