@@ -109,12 +109,27 @@ jobs:
           } > "$RUNNER_TEMP/review-context.txt"
           echo 'ready=true' >> "$GITHUB_OUTPUT"
 
+      - name: Import OpenAI credentials
+        if: steps.evidence.outputs.ready == 'true'
+        working-directory: ${{ runner.temp }}
+        timeout-minutes: 1
+        env:
+          OPENCODE_OPENAI_AUTH_B64: ${{ secrets.OPENCODE_OPENAI_AUTH_B64 }}
+        run: |
+          auth_file=$(mktemp "$RUNNER_TEMP/opencode-auth.XXXXXX")
+          trap 'rm -f -- "$auth_file"' EXIT
+          printf '%s' "$OPENCODE_OPENAI_AUTH_B64" | base64 --decode > "$auth_file"
+          unset OPENCODE_OPENAI_AUTH_B64
+          if ! opencode auth import --standalone "$auth_file" > /dev/null 2>&1; then
+            echo '::error::Failed to import OpenAI credentials from OPENCODE_OPENAI_AUTH_B64.'
+            exit 1
+          fi
+
       - name: Review with OpenCode
         if: steps.evidence.outputs.ready == 'true'
         # Рабочая папка вне checkout: проектные конфиги и плагины PR не загружаются.
         working-directory: ${{ runner.temp }}
         env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENCODE_CONFIG_CONTENT: >-
             {"permissions":[{"action":"*","resource":"*","effect":"deny"}],
              "policies":[{"action":"tool.use","resource":"*","effect":"deny"}]}
@@ -122,7 +137,7 @@ jobs:
           events="$RUNNER_TEMP/opencode-review.jsonl"
           status=0
           timeout --verbose --kill-after=10s 7m opencode run --standalone --archived \
-            --model opencode/mimo-v2.6-flash-free --agent plan --format json \
+            --model openai/gpt-6.2-sol --agent plan --format json \
             --file "$RUNNER_TEMP/review-context.txt" -- "
             Review PR #$PR_NUMBER in $GITHUB_REPOSITORY at $HEAD_SHA. Read the
             attached AGENTS.md and REVIEW.md criteria, the booking specification,

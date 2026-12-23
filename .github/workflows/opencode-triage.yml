@@ -60,6 +60,21 @@ jobs:
           npx --yes skills@1.12.2 add mattpocock/skills@9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280 \
             --global --agent opencode --skill '*' --yes --copy
 
+      - name: Import OpenAI credentials
+        if: steps.issue.outputs.pending == 'true'
+        timeout-minutes: 1
+        env:
+          OPENCODE_OPENAI_AUTH_B64: ${{ secrets.OPENCODE_OPENAI_AUTH_B64 }}
+        run: |
+          auth_file=$(mktemp "$RUNNER_TEMP/opencode-auth.XXXXXX")
+          trap 'rm -f -- "$auth_file"' EXIT
+          printf '%s' "$OPENCODE_OPENAI_AUTH_B64" | base64 --decode > "$auth_file"
+          unset OPENCODE_OPENAI_AUTH_B64
+          if ! opencode auth import --standalone "$auth_file" > /dev/null 2>&1; then
+            echo '::error::Failed to import OpenAI credentials from OPENCODE_OPENAI_AUTH_B64.'
+            exit 1
+          fi
+
       - name: Checkout repository
         if: steps.issue.outputs.pending == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -70,7 +85,6 @@ jobs:
         if: steps.issue.outputs.pending == 'true'
         timeout-minutes: 7
         env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENCODE_CONFIG_CONTENT: >-
             {"permissions":[
               {"action":"*","resource":"*","effect":"deny"},
@@ -81,7 +95,7 @@ jobs:
               {"action":"external_directory","resource":"~/.agents/skills/*","effect":"allow"}
             ],"mcp":{"servers":{"render":{"type":"remote","url":"https://mcp.render.com/mcp","disabled":true}}}}
         run: |
-          opencode run --standalone --archived --model opencode/mimo-v2.6-flash-free \
+          opencode run --standalone --archived --model openai/gpt-6.2-sol \
             --format json --file "$RUNNER_TEMP/triage-issue.json" -- "
             Triage issue #$ISSUE_NUMBER in $GITHUB_REPOSITORY.
             Read AGENTS.md and docs/agents/ before checking what the application already does.

@@ -119,6 +119,21 @@ jobs:
           npx --yes skills@1.12.2 add mattpocock/skills@9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280 \
             --global --agent opencode --skill '*' --yes --copy
 
+      - name: Import OpenAI credentials
+        if: steps.budget.outputs.allowed == 'true'
+        timeout-minutes: 1
+        env:
+          OPENCODE_OPENAI_AUTH_B64: ${{ secrets.OPENCODE_OPENAI_AUTH_B64 }}
+        run: |
+          auth_file=$(mktemp "$RUNNER_TEMP/opencode-auth.XXXXXX")
+          trap 'rm -f -- "$auth_file"' EXIT
+          printf '%s' "$OPENCODE_OPENAI_AUTH_B64" | base64 --decode > "$auth_file"
+          unset OPENCODE_OPENAI_AUTH_B64
+          if ! opencode auth import --standalone "$auth_file" > /dev/null 2>&1; then
+            echo '::error::Failed to import OpenAI credentials from OPENCODE_OPENAI_AUTH_B64.'
+            exit 1
+          fi
+
       - name: Checkout repository
         if: steps.budget.outputs.allowed == 'true'
         timeout-minutes: 2
@@ -134,7 +149,6 @@ jobs:
         if: steps.budget.outputs.allowed == 'true'
         timeout-minutes: 8
         env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           AGENT_GITHUB_TOKEN: ${{ secrets.AGENT_GITHUB_TOKEN }}
           COMMENT_BODY: ${{ github.event.comment.body }}
@@ -152,7 +166,7 @@ jobs:
 
           status=0
           timeout --kill-after=10s 7m opencode run --standalone --auto --archived \
-            --model opencode/mimo-v2.6-flash-free --format json "
+            --model openai/gpt-6.2-sol --format json "
             You are the coding agent for $GITHUB_REPOSITORY. Read AGENTS.md first.
             The final comment below is the owner's task for issue or PR #$NUMBER.
             This is a pull request: $IS_PR. If true, its branch is already checked out.
