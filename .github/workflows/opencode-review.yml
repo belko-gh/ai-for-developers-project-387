@@ -51,7 +51,9 @@ jobs:
 
       - name: Install OpenCode
         timeout-minutes: 2
-        run: npm install --global @opencode/cli@2.6.7 # jactionlint ignore=adhoc-packages
+        run: |
+          npm install --global @opencode/cli@2.6.7 # jactionlint ignore=adhoc-packages
+          opencode --version
 
       - name: Collect review evidence
         id: evidence
@@ -117,7 +119,9 @@ jobs:
             {"permissions":[{"action":"*","resource":"*","effect":"deny"}],
              "policies":[{"action":"tool.use","resource":"*","effect":"deny"}]}
         run: |
-          timeout --kill-after=10s 7m opencode run --standalone --archived \
+          events="$RUNNER_TEMP/opencode-review.jsonl"
+          status=0
+          timeout --verbose --kill-after=10s 7m opencode run --standalone --archived \
             --model opencode/deepseek-v4.1-flash --agent plan --format json \
             --file "$RUNNER_TEMP/review-context.txt" -- "
             Review PR #$PR_NUMBER in $GITHUB_REPOSITORY at $HEAD_SHA. Read the
@@ -130,16 +134,32 @@ jobs:
             Report CI failures or missing checks; pending checks are not a pass.
             If no defects are confirmed, say so. Return only the review in Markdown
             in the language of the PR. Do not edit files or publish anything.
-          " < /dev/null > "$RUNNER_TEMP/opencode-review.jsonl"
+          " < /dev/null > "$events" || status=$?
 
-          jq -ers '
-            if any(.[]; .type == "error") then error("OpenCode reported an error") else
-              last(.[] | select(.type == "step_finish")) as $final
-              | [.[] | select(.type == "text" and .part.messageID == $final.part.messageID) | .part.text]
-              | join("\n\n")
-              | select($final.part.reason == "stop" and test("\\S"))
-            end
-          ' "$RUNNER_TEMP/opencode-review.jsonl" > "$RUNNER_TEMP/opencode-review.md"
+          if ((status != 0)); then
+            printf 'OpenCode exited with code %d.\n' "$status" >&2
+          fi
+          parse_status=0
+          jq -ers --argjson cli_status "$status" '
+            (last(.[] | select(.type == "error")) // null) as $failure
+            | (last(.[] | select(.type == "step_finish")) // null) as $final
+            | if $failure then
+                error("OpenCode error: \($failure.error | {type, status, message} | tojson)")
+              elif $cli_status != 0 then error("No error event in OpenCode JSON output")
+              elif $final == null then error("Missing OpenCode step_finish event")
+              elif $final.part.reason != "stop" then
+                error("Unexpected OpenCode finish reason: \($final.part.reason | tojson)")
+              elif ($final.part.messageID // "") == "" then error("Missing final message ID")
+              else
+                [.[] | select(.type == "text" and .part.messageID == $final.part.messageID) | .part.text]
+                | join("\n\n")
+                | if test("\\S") then . else error("OpenCode returned no review text") end
+              end
+          ' "$events" > "$RUNNER_TEMP/opencode-review.md" || parse_status=$?
+          if ((status != 0)); then
+            exit "$status"
+          fi
+          exit "$parse_status"
 
       - name: Publish review summary
         if: steps.evidence.outputs.ready == 'true'
