@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.2.0](https://github.com/belko-gh/ai-for-developers-project-387/compare/v0.1.0...v0.2.0) (2026-12-23)
+
+
+### Features
+
+* **booking:** add meeting note input and owner display ([d49591e](https://github.com/belko-gh/ai-for-developers-project-387/commit/d49591e10389022c1bd1df8fad849cb68471afd0))
+* configure automated issue triage ([0fee4f6](https://github.com/belko-gh/ai-for-developers-project-387/commit/0fee4f655372abb503de5f8bf477f9ab84e642cc))
+* **meetings:** add optional meeting note to booking ([291f0fc](https://github.com/belko-gh/ai-for-developers-project-387/commit/291f0fcbf08e4c957923eebf2cebb2721ebe59d8))
+* **meetings:** add optional meeting note to booking ([291f0fc](https://github.com/belko-gh/ai-for-developers-project-387/commit/291f0fcbf08e4c957923eebf2cebb2721ebe59d8))
+* **meetings:** add optional meeting note to booking contract and storage ([2332a8e](https://github.com/belko-gh/ai-for-developers-project-387/commit/2332a8eacc8f7c7110eb1d9637ec4e951ea6f428))
+
+
+### Bug Fixes
+
+* **ci:** bound audit issue bodies ([af3e021](https://github.com/belko-gh/ai-for-developers-project-387/commit/af3e02190e973f4fe4a50c4ba2f2beda35a4e1b8)), refs [#12](https://github.com/belko-gh/ai-for-developers-project-387/issues/12)
+* **ci:** harden audit issue publication ([86bbfbd](https://github.com/belko-gh/ai-for-developers-project-387/commit/86bbfbd1b2dddfb7fa0e14395d0b3072a585dcee)), refs [#12](https://github.com/belko-gh/ai-for-developers-project-387/issues/12)
+* **ci:** render audit summaries as literal text ([eb30e6a](https://github.com/belko-gh/ai-for-developers-project-387/commit/eb30e6ac2b778483d73488fbc06e193f696f7943)), refs [#12](https://github.com/belko-gh/ai-for-developers-project-387/issues/12)
+* expose OpenCode review errors ([5f9d2df](https://github.com/belko-gh/ai-for-developers-project-387/commit/5f9d2df49061d6639d98d8362362bd8550762d2e))
+* switch automatic review to MiMo ([72949e7](https://github.com/belko-gh/ai-for-developers-project-387/commit/72949e77e9e12c5e1c3a9b31e15121773b0e499b))
+* use free model for automatic review ([e25aea2](https://github.com/belko-gh/ai-for-developers-project-387/commit/e25aea2c7ac9dd50aabe7b422aaa0a519ac7811c))
+
 ## 0.1.0 (2026-12-22)
 
 
