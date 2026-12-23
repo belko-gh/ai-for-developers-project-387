@@ -160,6 +160,32 @@ docker run --rm -p 127.0.0.1:3000:3000 call-calendar
 При удалённом запуске пробросьте порт `3000` через SSH по тому же принципу,
 что и порт `5173`.
 
+### Агент OpenCode в GitHub
+
+Workflow [`opencode.yml`](.github/workflows/opencode.yml) запускает агента с
+моделью `opencode/deepseek-v4.1-flash-free`. Агент читает обсуждение, отвечает
+на вопросы по проекту и по запросу вносит изменения: открывает PR из issue
+или обновляет ветку существующего PR.
+
+Чтобы вызвать агента, оставьте новый комментарий с командой `/oc` или
+`/opencode` и текстом задачи, например: `/oc Проверь, почему упали тесты`.
+GitHub запускает workflow по двум событиям с типом `created`:
+
+- `issue_comment` — комментарий в issue или в общем обсуждении PR.
+- `pull_request_review_comment` — комментарий к строке кода в PR.
+
+Вызвать агента может только владелец репозитория `belko-gh`. Комментарии
+ботов игнорируются, а PR из форков отсекаются до checkout. Агенту отводится
+12 минут; запуски по одному issue или PR не выполняются одновременно.
+
+В **Settings → Secrets and variables → Actions** задаются `OPENCODE_API_KEY`
+для доступа к модели и `AGENT_GITHUB_TOKEN` для push и создания PR.
+Автоматический `GITHUB_TOKEN` используется для комментариев и работы с issue.
+
+Ответ агента появляется в общем обсуждении того же issue или PR, даже если
+команда была оставлена у строки кода. Статус и логи каждого запуска доступны
+в [Actions → opencode](https://github.com/belko-gh/ai-for-developers-project-387/actions/workflows/opencode.yml).
+
 ### Подключение Render MCP в OpenCode
 
 Сервер `render` уже настроен в корневом [`opencode.json`](opencode.json).
