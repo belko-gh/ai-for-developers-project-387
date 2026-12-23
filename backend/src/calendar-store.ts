@@ -3,7 +3,7 @@ import type { BookingStart } from './booking-instant.ts'
 import { formatUtcInstant, type Interval } from './calendar-time.ts'
 import type { BookingConfirmation, MeetingType, UpcomingMeeting } from './generated/types.gen.ts'
 
-type Meeting = Interval & { meetingTypeId: string }
+type Meeting = Interval & { meetingTypeId: string; note?: string }
 type SuccessfulAttempt = { meeting: Meeting; confirmation: BookingConfirmation }
 
 type AttemptMatch =
@@ -39,10 +39,14 @@ export function createCalendarStore() {
     findMeetingType(id: string) {
       return meetingTypes.get(id)
     },
-    matchAttempt(attemptId: string, meetingTypeId: string, startAt: BookingStart): AttemptMatch {
+    matchAttempt(attemptId: string, meetingTypeId: string, startAt: BookingStart, note?: string): AttemptMatch {
       const previous = successfulAttempts.get(attemptId)
       if (!previous) return { status: 'new' }
-      if (previous.meeting.meetingTypeId !== meetingTypeId || previous.meeting.startAt !== startAt) {
+      if (
+        previous.meeting.meetingTypeId !== meetingTypeId
+        || previous.meeting.startAt !== startAt
+        || previous.meeting.note !== note
+      ) {
         return { status: 'mismatch' }
       }
       return { status: 'replay', confirmation: previous.confirmation }
@@ -51,13 +55,18 @@ export function createCalendarStore() {
       return [...successfulAttempts.values()]
         .filter(({ meeting }) => meeting.startAt > now)
         .sort((left, right) => left.meeting.startAt - right.meeting.startAt)
-        .map(({ confirmation: { meetingTypeName, startAt, endAt } }) => ({ meetingTypeName, startAt, endAt }))
+        .map(({ meeting: { note }, confirmation: { meetingTypeName, startAt, endAt } }) => ({
+          meetingTypeName,
+          startAt,
+          endAt,
+          ...(note ? { note } : {}),
+        }))
     },
-    bookMeeting(attemptId: string, meetingType: MeetingType, interval: Interval) {
+    bookMeeting(attemptId: string, meetingType: MeetingType, interval: Interval, note?: string) {
       if (isOccupied(interval)) return undefined
 
       const { startAt, endAt } = interval
-      const meeting = { meetingTypeId: meetingType.id, startAt, endAt }
+      const meeting = { meetingTypeId: meetingType.id, startAt, endAt, ...(note ? { note } : {}) }
       const confirmation = {
         meetingTypeId: meetingType.id,
         meetingTypeName: meetingType.name,

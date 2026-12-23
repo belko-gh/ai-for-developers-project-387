@@ -64,8 +64,9 @@ export function buildApp({ logger = false, serveFrontend = false, now = Date.now
         reply.code(400).send({ code: 'INVALID_REQUEST', message: 'Некорректный запрос.' })
         return
       }
+      const note = request.body.note?.trim() || undefined
 
-      const attempt = calendar.matchAttempt(attemptId, meetingTypeId, startAt)
+      const attempt = calendar.matchAttempt(attemptId, meetingTypeId, startAt, note)
       if (attempt.status === 'replay') {
         reply.code(201).send(attempt.confirmation)
         return
@@ -96,7 +97,7 @@ export function buildApp({ logger = false, serveFrontend = false, now = Date.now
         return
       }
 
-      const confirmation = calendar.bookMeeting(attemptId, meetingType, interval)
+      const confirmation = calendar.bookMeeting(attemptId, meetingType, interval, note)
       if (!confirmation) {
         reply.code(409).send({ code: 'SLOT_TAKEN', message: 'Выбранный слот уже занят.' })
         return
