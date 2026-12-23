@@ -186,6 +186,21 @@ GitHub запускает workflow по двум событиям с типом 
 команда была оставлена у строки кода. Статус и логи каждого запуска доступны
 в [Actions → opencode](https://github.com/belko-gh/ai-for-developers-project-387/actions/workflows/opencode.yml).
 
+### Автотриаж новых issue
+
+Workflow [`opencode-triage.yml`](.github/workflows/opencode-triage.yml)
+автоматически разбирает новые issue от `belko-gh` при открытии. Issue от ботов,
+других авторов и с метками [`ready-for-agent` или `ready-for-human`](docs/agents/triage-labels.md)
+пропускаются. На разбор отводится до 10 минут; запуски по одному issue
+не выполняются одновременно.
+
+OpenCode использует тот же секрет `OPENCODE_API_KEY`, что и агент по команде
+`/oc`. Агент сверяет обращение с текущим поведением приложения и готовит
+комментарий: краткое резюме, предлагаемая метка, следующий шаг и уточняющие
+вопросы. Workflow публикует его от имени GitHub Actions с помощью
+`GITHUB_TOKEN`. Агент работает в режиме чтения; код и метки не меняются.
+Логи доступны в [Actions → opencode-triage](https://github.com/belko-gh/ai-for-developers-project-387/actions/workflows/opencode-triage.yml).
+
 ### Подключение Render MCP в OpenCode
 
 Сервер `render` уже настроен в корневом [`opencode.json`](opencode.json).
